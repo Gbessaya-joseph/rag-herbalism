@@ -1,0 +1,17 @@
+# Fichier: requirements.txt (À LA RACINE DU PROJET)
+
+# Scraping
+requests==2.31.0
+beautifulsoup4==4.12.2
+lxml==4.9.3
+
+# Base de données
+supabase==2.7.4
+python-dotenv==1.0.0
+websockets>=12.0
+
+# Logging
+loguru==0.7.2
+
+# Utils
+tqdm==4.66.1
