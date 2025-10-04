@@ -65,8 +65,8 @@ class EmbeddingPipeline:
         
         # Nettoyer et préparer
         prepared_text = self.processor.prepare_for_embedding(
-            context_text,
-            max_tokens=512  # Limite pour la plupart des modèles
+            context_text
+            # max_tokens utilise maintenant la configuration par défaut (2048)
         )
         
         return prepared_text

@@ -1,4 +1,23 @@
-"""
+def show_plante(nom_scientifique: str):
+    """Affiche les détails d'une plante"""
+    logger.info(f"🔍 Recherche de la plante: {nom_scientifique}")
+    
+    db = DatabaseManager()
+    plante_complete = db.get_plante_complete(nom_scientifique)
+    
+    if not plante_complete:
+        logger.error(f"❌ Plante non trouvée: {nom_scientifique}")
+        return
+    
+    plante = plante_complete.plante
+    sections = plante_complete.sections
+    
+    logger.info("\n" + "=" * 60)
+    logger.info(f"🌿 {plante.nom_commun.upper()}")
+    logger.info("=" * 60)
+    logger.info(f"Nom scientifique: {plante.nom_scientifique}")
+    logger.info(f"URL: {plante.url_source}")
+    """
 Fichier: main.py (À LA RACINE)
 Script principal pour exécuter le scraping
 """
@@ -9,6 +28,14 @@ from loguru import logger
 from utils.logger import setup_logger
 from config.settings import settings
 from pipeline.scraping_pipeline import ScrapingPipeline
+from pipeline.embedding_pipeline import EmbeddingPipeline
+from database.supabase_client import DatabaseManager
+from processing.search_engine import SearchEngine
+from processing.rag_system import RAGSystem
+from processing.search_engine import SearchEngine
+from processing.rag_system import RAGSystemaping_pipeline
+from pipeline.scraping_pipeline import ScrapingPipeline
+from pipeline.embedding_pipeline import EmbeddingPipeline
 from database.supabase_client import DatabaseManager
 
 
@@ -123,10 +150,75 @@ def show_plante(nom_scientifique: str):
     logger.info(f"\n📚 {len(sections)} sections:")
     
     for section in sections:
+        has_embedding = "✅" if section.embedding else "❌"
         logger.info(f"\n  🔹 {section.titre}")
         logger.info(f"     Type: {section.type_section}")
         logger.info(f"     Caractères: {section.nombre_caracteres}")
+        logger.info(f"     Embedding: {has_embedding}")
         logger.info(f"     Contenu: {section.contenu[:200]}...")
+
+
+def generate_embeddings(limit: int = None, skip_existing: bool = True):
+    """Génère les embeddings pour les sections"""
+    logger.info("🧠 Génération des embeddings")
+    
+    if limit:
+        logger.info(f"⚠️  Limitation à {limit} sections")
+    
+    pipeline = EmbeddingPipeline(batch_size=32)
+    
+    # Afficher les stats avant
+    stats_before = pipeline.get_embedding_stats()
+    logger.info(f"\n📊 Stats avant:")
+    logger.info(f"  Total sections: {stats_before['total']}")
+    logger.info(f"  Avec embedding: {stats_before['with_embedding']} ({stats_before['percentage']}%)")
+    logger.info(f"  Sans embedding: {stats_before['without_embedding']}")
+    
+    # Générer
+    results = pipeline.process_all_sections(
+        skip_existing=skip_existing,
+        limit=limit
+    )
+    
+    # Afficher les stats après
+    stats_after = pipeline.get_embedding_stats()
+    logger.info(f"\n📊 Stats après:")
+    logger.info(f"  Total sections: {stats_after['total']}")
+    logger.info(f"  Avec embedding: {stats_after['with_embedding']} ({stats_after['percentage']}%)")
+    logger.info(f"  Sans embedding: {stats_after['without_embedding']}")
+    
+    return results
+
+
+def embedding_stats():
+    """Affiche les statistiques sur les embeddings"""
+    logger.info("📊 Statistiques des embeddings")
+    
+    pipeline = EmbeddingPipeline()
+    stats = pipeline.get_embedding_stats()
+    
+    logger.info("\n" + "=" * 60)
+    logger.info("📈 STATISTIQUES DES EMBEDDINGS")
+    logger.info("=" * 60)
+    logger.info(f"Total de sections: {stats['total']}")
+    logger.info(f"Avec embedding: {stats['with_embedding']} ({stats['percentage']}%)")
+    logger.info(f"Sans embedding: {stats['without_embedding']}")
+    
+    if stats['without_embedding'] > 0:
+        logger.info(f"\n💡 Exécutez 'python main.py generate-embeddings' pour compléter")
+
+
+def regenerate_embeddings_plante(nom_scientifique: str):
+    """Régénère les embeddings pour une plante"""
+    logger.info(f"🔄 Régénération des embeddings pour: {nom_scientifique}")
+    
+    pipeline = EmbeddingPipeline()
+    success = pipeline.regenerate_embeddings_for_plante(nom_scientifique)
+    
+    if success:
+        logger.info("✅ Embeddings régénérés avec succès")
+    else:
+        logger.error("❌ Échec de la régénération")
 
 
 def main():
@@ -153,6 +245,18 @@ Exemples d'utilisation:
   
   # Afficher une plante
   python main.py show "allium sativum"
+  
+  # Générer les embeddings
+  python main.py generate-embeddings
+  
+  # Générer pour 100 sections seulement
+  python main.py generate-embeddings --limit 100
+  
+  # Statistiques sur les embeddings
+  python main.py embedding-stats
+  
+  # Régénérer les embeddings d'une plante
+  python main.py regenerate-embeddings "allium sativum"
         """
     )
     
@@ -177,6 +281,21 @@ Exemples d'utilisation:
     # Commande: show
     parser_show = subparsers.add_parser('show', help='Afficher une plante')
     parser_show.add_argument('nom_scientifique', help='Nom scientifique de la plante')
+    
+    # Commande: generate-embeddings
+    parser_embed = subparsers.add_parser('generate-embeddings', 
+                                         help='Générer les embeddings pour les sections')
+    parser_embed.add_argument('--limit', type=int, help='Nombre maximum de sections')
+    parser_embed.add_argument('--no-skip', action='store_true',
+                             help='Régénérer même les embeddings existants')
+    
+    # Commande: embedding-stats
+    subparsers.add_parser('embedding-stats', help='Statistiques sur les embeddings')
+    
+    # Commande: regenerate-embeddings
+    parser_regen = subparsers.add_parser('regenerate-embeddings',
+                                         help='Régénérer les embeddings d\'une plante')
+    parser_regen.add_argument('nom_scientifique', help='Nom scientifique de la plante')
     
     # Options globales
     parser.add_argument('--log-level', default='INFO', 
@@ -212,6 +331,16 @@ Exemples d'utilisation:
     
     elif args.command == 'show':
         show_plante(args.nom_scientifique)
+    
+    elif args.command == 'generate-embeddings':
+        skip_existing = not args.no_skip
+        generate_embeddings(limit=args.limit, skip_existing=skip_existing)
+    
+    elif args.command == 'embedding-stats':
+        embedding_stats()
+    
+    elif args.command == 'regenerate-embeddings':
+        regenerate_embeddings_plante(args.nom_scientifique)
     
     else:
         parser.print_help()

@@ -6,6 +6,7 @@ Prétraitement et nettoyage du texte pour les embeddings
 import re
 from typing import List, Optional
 from loguru import logger
+from config.settings import settings
 
 
 class TextProcessor:
@@ -37,17 +38,20 @@ class TextProcessor:
         return text
     
     @staticmethod
-    def truncate_text(text: str, max_tokens: int = 512) -> str:
+    def truncate_text(text: str, max_tokens: Optional[int] = None) -> str:
         """
         Tronque le texte si trop long (approximation avec mots)
         
         Args:
             text: Texte à tronquer
-            max_tokens: Nombre maximum de tokens (approximé en mots)
+            max_tokens: Nombre maximum de tokens (approximé en mots). Si None, utilise la config
             
         Returns:
             Texte tronqué
         """
+        if max_tokens is None:
+            max_tokens = settings.MAX_EMBEDDING_TOKENS
+        
         # Approximation: 1 token ≈ 0.75 mots en français
         max_words = int(max_tokens * 0.75)
         
@@ -57,17 +61,17 @@ class TextProcessor:
         
         # Tronquer et ajouter ...
         truncated = ' '.join(words[:max_words])
-        logger.warning(f"⚠️ Texte tronqué: {len(words)} mots → {max_words} mots")
+        logger.warning(f"⚠️ Texte tronqué: {len(words)} mots → {max_words} mots (limite: {max_tokens} tokens)")
         return truncated + "..."
     
     @staticmethod
-    def prepare_for_embedding(text: str, max_tokens: int = 512) -> str:
+    def prepare_for_embedding(text: str, max_tokens: Optional[int] = None) -> str:
         """
         Prépare le texte pour la génération d'embeddings
         
         Args:
             text: Texte source
-            max_tokens: Limite de tokens
+            max_tokens: Limite de tokens (si None, utilise la config)
             
         Returns:
             Texte préparé

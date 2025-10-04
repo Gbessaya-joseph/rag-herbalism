@@ -52,6 +52,7 @@ class Settings:
     # === PROCESSING ===
     CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
     CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "200"))
+    MAX_EMBEDDING_TOKENS = int(os.getenv("MAX_EMBEDDING_TOKENS", "2048"))  # Plus généreux pour les plantes
     
     @classmethod
     def validate(cls):

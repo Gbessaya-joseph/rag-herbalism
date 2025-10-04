@@ -3,8 +3,9 @@ Fichier: database/models.py
 Modèles Pydantic pour la validation des données
 """
 
+import json
 from pydantic import BaseModel, Field, validator
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Union
 from datetime import datetime
 from uuid import UUID, uuid4
 
@@ -60,6 +61,24 @@ class SectionPlante(BaseModel):
     embedding: Optional[List[float]] = None
     metadata: Optional[Dict[str, Any]] = {}
     created_at: Optional[datetime] = None
+    
+    @validator('embedding', pre=True)
+    def parse_embedding(cls, v):
+        """Convertit une chaîne JSON en liste de floats si nécessaire"""
+        if v is None:
+            return None
+        if isinstance(v, str):
+            try:
+                # Essayer de parser comme JSON
+                parsed = json.loads(v)
+                if isinstance(parsed, list):
+                    return [float(x) for x in parsed]
+                return None
+            except (json.JSONDecodeError, ValueError, TypeError):
+                return None
+        if isinstance(v, list):
+            return [float(x) for x in v]
+        return None
     
     @validator('nombre_caracteres', always=True)
     def calculate_length(cls, v, values):

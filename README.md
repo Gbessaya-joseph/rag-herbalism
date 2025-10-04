@@ -16,8 +16,10 @@ Système de scraping et d'indexation de plantes médicinales pour la création d
 - ✅ Scraping automatique des plantes médicinales depuis VIDAL
 - ✅ Extraction structurée en sections (origine, mécanisme, efficacité, utilisation)
 - ✅ Stockage dans Supabase avec PostgreSQL + pgvector
-- ✅ Support des embeddings vectoriels (modèles open-source multilingues)
+- ✅ Génération d'embeddings vectoriels (modèles open-source multilingues)
 - ✅ Recherche hybride (full-text + vectorielle)
+- ✅ Système RAG complet pour répondre aux questions
+- ✅ Mode interactif de questions/réponses
 - ✅ Pipeline automatisé avec gestion d'erreurs
 - ✅ Support futur pour PDFs et autres sources
 
