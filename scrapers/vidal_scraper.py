@@ -74,19 +74,36 @@ class VidalScraper(BaseScraper):
             href = link['href']
             
             # Filtrer les liens de plantes (contiennent phytotherapie-plantes)
+            # et se terminent par .html (mais pas la page principale)
             if 'phytotherapie-plantes' in href and href.endswith('.html'):
+                # Ignorer la page principale elle-même
+                if href == 'parapharmacie/phytotherapie-plantes.html':
+                    continue
+                
                 # Construire l'URL complète si nécessaire
                 if href.startswith('http'):
                     full_url = href
                 elif href.startswith('/'):
                     full_url = f"https://www.vidal.fr{href}"
                 else:
-                    full_url = f"{self.base_url}{href}"
+                    # URL relative sans / - ajouter juste le domaine
+                    full_url = f"https://www.vidal.fr/{href}"
                 
                 if full_url not in urls:
                     urls.append(full_url)
         
+        # Dédupliquer et trier
+        urls = sorted(list(set(urls)))
+        
         logger.info(f"✅ {len(urls)} plantes trouvées")
+        
+        # Afficher les 5 premières pour debug
+        if urls:
+            logger.debug("📋 Premières plantes trouvées:")
+            for i, url in enumerate(urls[:5], 1):
+                nom_commun, nom_scientifique = self.extraire_noms_depuis_url(url)
+                logger.debug(f"  {i}. {nom_commun} ({nom_scientifique})")
+        
         return urls
     
     def scrape_item(self, url: str) -> Optional[Dict]:
