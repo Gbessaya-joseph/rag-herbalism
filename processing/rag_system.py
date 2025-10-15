@@ -9,6 +9,17 @@ from dataclasses import dataclass
 import json
 
 from processing.search_engine import SearchEngine, SearchResult
+from processing.llm_client import LLMManager
+
+
+@dataclass
+class RAGResponse:
+    """Réponse du système RAG"""
+    question: str
+    answer: str
+    sources: List[SearchResult]
+    context_used: str
+    metadata: Dict
 
 
 @dataclass
@@ -24,9 +35,36 @@ class RAGResponse:
 class RAGSystem:
     """Système RAG pour répondre aux questions sur les plantes"""
     
-    def __init__(self):
-        """Initialise le système RAG"""
+    def __init__(
+        self, 
+        use_llm: bool = False,
+        llm_model: str = 'gpt-4o-mini',
+        llm_temperature: float = 0.7
+    ):
+        """
+        Initialise le système RAG
+        
+        Args:
+            use_llm: Utiliser un LLM pour générer les réponses
+            llm_model: Modèle LLM à utiliser
+            llm_temperature: Température pour la génération
+        """
         self.search_engine = SearchEngine()
+        self.use_llm = use_llm
+        self.llm_model = llm_model
+        self.llm_temperature = llm_temperature
+        
+        # Initialiser le LLM si demandé
+        if use_llm:
+            try:
+                self.llm_manager = LLMManager(model=llm_model)
+                logger.info(f"✅ LLM initialisé: {llm_model}")
+            except Exception as e:
+                logger.warning(f"⚠️ Impossible d'initialiser le LLM: {e}")
+                self.use_llm = False
+                self.llm_manager = None
+        else:
+            self.llm_manager = None
         
         logger.info("✅ Système RAG initialisé")
     
@@ -108,20 +146,22 @@ RÉPONSE:"""
     def answer_question(
         self,
         question: str,
-        llm_function=None,
         max_context_tokens: int = 4000,
         search_method: Literal['vectorial', 'hybrid', 'fulltext'] = 'hybrid',
-        system_prompt: Optional[str] = None
+        system_prompt: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: int = 500
     ) -> RAGResponse:
         """
         Répond à une question en utilisant le RAG
         
         Args:
             question: Question de l'utilisateur
-            llm_function: Fonction pour appeler le LLM (optionnel)
             max_context_tokens: Tokens maximum de contexte
             search_method: Méthode de recherche
             system_prompt: Instructions système personnalisées
+            temperature: Température pour la génération LLM
+            max_tokens: Tokens maximum pour la réponse
             
         Returns:
             Réponse RAG complète
@@ -141,20 +181,38 @@ RÉPONSE:"""
                 answer="Je n'ai pas trouvé d'information pertinente dans ma base de données pour répondre à cette question.",
                 sources=[],
                 context_used="",
-                metadata={'search_method': search_method, 'sources_count': 0}
+                metadata={
+                    'search_method': search_method, 
+                    'sources_count': 0,
+                    'used_llm': False
+                }
             )
         
-        # Étape 2: Créer le prompt
-        prompt = self.create_prompt(question, context, system_prompt)
+        # Étape 2: Générer la réponse
+        used_llm = False
+        llm_model_used = None
         
-        # Étape 3: Générer la réponse
-        if llm_function:
+        if self.use_llm and self.llm_manager:
             try:
-                answer = llm_function(prompt)
-                logger.info("✅ Réponse générée par le LLM")
+                # Créer le prompt pour le LLM
+                prompt = self.create_prompt(question, context, system_prompt)
+                
+                # Générer avec le LLM
+                temp = temperature if temperature is not None else self.llm_temperature
+                answer = self.llm_manager.generate_simple(
+                    prompt=prompt,
+                    temperature=temp,
+                    max_tokens=max_tokens
+                )
+                
+                used_llm = True
+                llm_model_used = self.llm_model
+                logger.info(f"✅ Réponse générée par le LLM ({self.llm_model})")
+                
             except Exception as e:
                 logger.error(f"❌ Erreur LLM: {e}")
-                answer = "Erreur lors de la génération de la réponse."
+                logger.info("🔄 Fallback vers réponse sans LLM")
+                answer = self._generate_fallback_answer(question, sources)
         else:
             # Mode sans LLM: retourner juste le contexte formaté
             answer = self._generate_fallback_answer(question, sources)
@@ -170,7 +228,9 @@ RÉPONSE:"""
                 'search_method': search_method,
                 'sources_count': len(sources),
                 'context_length': len(context),
-                'used_llm': llm_function is not None
+                'used_llm': used_llm,
+                'llm_model': llm_model_used,
+                'temperature': temperature if temperature is not None else self.llm_temperature
             }
         )
         

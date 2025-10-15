@@ -277,18 +277,18 @@ class EmbeddingPipeline:
     def get_embedding_stats(self) -> Dict[str, int]:
         """Retourne les statistiques sur les embeddings"""
         try:
-            # Total sections
+            # Total sections (nom de table corrigé)
             result = self.db.client.table('sections_plantes')\
                 .select("*", count='exact')\
                 .execute()
-            total = result.count if hasattr(result, 'count') else len(result.data)
+            total = result.count if result.count is not None else len(result.data or [])
             
             # Sections avec embedding
             result = self.db.client.table('sections_plantes')\
                 .select("*", count='exact')\
                 .not_.is_('embedding', 'null')\
                 .execute()
-            with_embedding = result.count if hasattr(result, 'count') else len(result.data)
+            with_embedding = result.count if result.count is not None else len(result.data or [])
             
             # Sections sans embedding
             without_embedding = total - with_embedding
@@ -301,7 +301,7 @@ class EmbeddingPipeline:
             }
         except Exception as e:
             logger.error(f"❌ Erreur stats: {e}")
-            return {'total': 0, 'with_embedding': 0, 'without_embedding': 0, 'percentage': 0}
+            return {'total': 0, 'with_embedding': 0, 'without_embedding': 0, 'percentage': 0.0}
 
 
 # Fonction helper

@@ -348,21 +348,27 @@ class DatabaseManager:
             stats = {}
             
             # Nombre de plantes
-            result = self.client.table('plantes').select("count").execute()
-            stats['plantes'] = result.count if hasattr(result, 'count') else len(result.data)
+            result = self.client.table('plantes').select("*", count='exact').execute()
+            stats['plantes'] = result.count if result.count is not None else len(result.data or [])
             
-            # Nombre de sections
-            result = self.client.table('sections_plantes').select("count").execute()
-            stats['sections'] = result.count if hasattr(result, 'count') else len(result.data)
+            # Nombre de sections (nom de table corrigé)
+            result = self.client.table('sections_plantes').select("*", count='exact').execute()
+            stats['sections'] = result.count if result.count is not None else len(result.data or [])
             
             # Nombre de sources
-            result = self.client.table('sources').select("count").execute()
-            stats['sources'] = result.count if hasattr(result, 'count') else len(result.data)
+            result = self.client.table('sources').select("*", count='exact').execute()
+            stats['sources'] = result.count if result.count is not None else len(result.data or [])
             
+            logger.info(f"📊 Stats récupérées: {stats}")
             return stats
         except Exception as e:
             logger.error(f"❌ Erreur récupération stats: {e}")
-            return {}
+            # Retourner des valeurs par défaut plutôt qu'un dict vide
+            return {
+                'plantes': 0,
+                'sections': 0,
+                'sources': 0
+            }
 
 
 # Test du client

@@ -32,11 +32,6 @@ from pipeline.embedding_pipeline import EmbeddingPipeline
 from database.supabase_client import DatabaseManager
 from processing.search_engine import SearchEngine
 from processing.rag_system import RAGSystem
-from processing.search_engine import SearchEngine
-from processing.rag_system import RAGSystemaping_pipeline
-from pipeline.scraping_pipeline import ScrapingPipeline
-from pipeline.embedding_pipeline import EmbeddingPipeline
-from database.supabase_client import DatabaseManager
 
 
 def test_connection():
@@ -221,6 +216,79 @@ def regenerate_embeddings_plante(nom_scientifique: str):
         logger.error("❌ Échec de la régénération")
 
 
+def search_plantes(query: str, method: str = 'hybrid', limit: int = 5):
+    """Recherche dans les plantes"""
+    logger.info(f"🔍 Recherche: '{query}' (méthode: {method})")
+    
+    engine = SearchEngine()
+    
+    if method == 'vectorial':
+        results = engine.search_vectorial(query, limit=limit)
+    elif method == 'fulltext':
+        results = engine.search_fulltext(query, limit=limit)
+    else:
+        results = engine.search_hybrid(query, limit=limit)
+    
+    if not results:
+        logger.warning("⚠️ Aucun résultat trouvé")
+        return
+    
+    logger.info(f"\n✅ {len(results)} résultats trouvés:\n")
+    
+    for i, result in enumerate(results, 1):
+        logger.info(f"{i}. {result.plante_nom} ({result.plante_nom_scientifique})")
+        logger.info(f"   📄 {result.titre}")
+        logger.info(f"   📊 Score: {result.score:.3f}")
+        logger.info(f"   📝 {result.contenu[:150]}...\n")
+
+
+def ask_question(question: str, method: str = 'hybrid', use_llm: bool = True):
+    """Pose une question au système RAG"""
+    logger.info(f"❓ Question: {question}")
+    
+    # Initialiser le RAG avec ou sans LLM
+    rag = RAGSystem(use_llm=use_llm, llm_model=settings.OPENROUTER_MODEL)
+    
+    response = rag.answer_question(
+        question, 
+        search_method=method,
+        temperature=settings.LLM_TEMPERATURE
+    )
+    
+    logger.info("\n" + "=" * 60)
+    logger.info("💬 RÉPONSE")
+    logger.info("=" * 60)
+    logger.info(response.answer)
+    
+    logger.info("\n" + "=" * 60)
+    logger.info("📚 SOURCES")
+    logger.info("=" * 60)
+    
+    for i, source in enumerate(response.sources[:5], 1):
+        logger.info(f"\n{i}. {source.plante_nom} ({source.plante_nom_scientifique})")
+        logger.info(f"   Section: {source.titre}")
+        logger.info(f"   Score: {source.score:.3f}")
+        logger.info(f"   Type: {source.section_type}")
+    
+    logger.info("\n" + "=" * 60)
+    logger.info("📊 MÉTADONNÉES")
+    logger.info("=" * 60)
+    logger.info(f"Méthode: {response.metadata['search_method']}")
+    logger.info(f"Sources trouvées: {response.metadata['sources_count']}")
+    logger.info(f"Taille contexte: {response.metadata['context_length']} caractères")
+    logger.info(f"LLM utilisé: {'Oui' if response.metadata['used_llm'] else 'Non'}")
+    if response.metadata.get('llm_model'):
+        logger.info(f"Modèle: {response.metadata['llm_model']}")
+
+
+def interactive_mode(use_llm: bool = True):
+    """Lance le mode interactif de questions/réponses"""
+    logger.info("🤖 Mode interactif RAG")
+    
+    rag = RAGSystem(use_llm=use_llm, llm_model=settings.OPENROUTER_MODEL)
+    rag.interactive_session()
+
+
 def main():
     """Fonction principale avec CLI"""
     parser = argparse.ArgumentParser(
@@ -257,6 +325,16 @@ Exemples d'utilisation:
   
   # Régénérer les embeddings d'une plante
   python main.py regenerate-embeddings "allium sativum"
+  
+  # Rechercher dans les plantes
+  python main.py search "plante pour la circulation"
+  python main.py search "propriétés antiseptiques" --method vectorial
+  
+  # Poser une question (RAG)
+  python main.py ask "Quelle plante pour améliorer la digestion ?"
+  
+  # Mode interactif
+  python main.py interactive
         """
     )
     
@@ -296,6 +374,27 @@ Exemples d'utilisation:
     parser_regen = subparsers.add_parser('regenerate-embeddings',
                                          help='Régénérer les embeddings d\'une plante')
     parser_regen.add_argument('nom_scientifique', help='Nom scientifique de la plante')
+    
+    # Commande: search
+    parser_search = subparsers.add_parser('search', help='Rechercher dans les plantes')
+    parser_search.add_argument('query', help='Requête de recherche')
+    parser_search.add_argument('--method', choices=['vectorial', 'hybrid', 'fulltext'],
+                               default='hybrid', help='Méthode de recherche')
+    parser_search.add_argument('--limit', type=int, default=5, help='Nombre de résultats')
+    
+    # Commande: ask
+    parser_ask = subparsers.add_parser('ask', help='Poser une question (RAG)')
+    parser_ask.add_argument('question', help='Question à poser')
+    parser_ask.add_argument('--method', choices=['vectorial', 'hybrid', 'fulltext'],
+                           default='hybrid', help='Méthode de recherche')
+    parser_ask.add_argument('--no-llm', action='store_true',
+                           help='Désactiver le LLM (mode fallback)')
+    
+    # Commande: interactive
+    parser_interactive = subparsers.add_parser('interactive', 
+                                               help='Mode interactif de questions/réponses')
+    parser_interactive.add_argument('--no-llm', action='store_true',
+                                   help='Désactiver le LLM')
     
     # Options globales
     parser.add_argument('--log-level', default='INFO', 
@@ -341,6 +440,17 @@ Exemples d'utilisation:
     
     elif args.command == 'regenerate-embeddings':
         regenerate_embeddings_plante(args.nom_scientifique)
+    
+    elif args.command == 'search':
+        search_plantes(args.query, method=args.method, limit=args.limit)
+    
+    elif args.command == 'ask':
+        use_llm = not args.no_llm
+        ask_question(args.question, method=args.method, use_llm=use_llm)
+    
+    elif args.command == 'interactive':
+        use_llm = not args.no_llm
+        interactive_mode(use_llm=use_llm)
     
     else:
         parser.print_help()

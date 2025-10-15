@@ -1,0 +1,19 @@
+meta {
+  name: http://127.0.0.1:8000/
+  type: http
+  seq: 1
+}
+
+post {
+  url: http://127.0.0.1:8000/plantes/search/ail?limit=5
+  body: json
+  auth: inherit
+}
+
+params:query {
+  limit: 5
+}
+
+settings {
+  encodeUrl: true
+}
