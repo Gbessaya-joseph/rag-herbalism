@@ -1,13 +1,89 @@
-def show_plante(nom_scientifique: str):
-    """Affiche les détails d'une plante"""
-    logger.info(f"🔍 Recherche de la plante: {nom_scientifique}")
+def interactive_mode(use_llm: bool = True):
+    """Lance le mode interactif de questions/réponses"""
+    logger.info("🤖 Mode interactif RAG")
     
-    db = DatabaseManager()
-    plante_complete = db.get_plante_complete(nom_scientifique)
+    rag = RAGSystem(use_llm=use_llm, llm_model=settings.OPENROUTER_MODEL)
+    rag.interactive_session()
+
+
+def import_pdf(pdf_path: str, plante: str = None, chunk_size: int = 1000):
+    """Importe un PDF dans la base"""
+    logger.info(f"📄 Import PDF: {pdf_path}")
     
-    if not plante_complete:
-        logger.error(f"❌ Plante non trouvée: {nom_scientifique}")
+    pdf_file = Path(pdf_path)
+    if not pdf_file.exists():
+        logger.error(f"❌ Fichier non trouvé: {pdf_path}")
         return
+    
+    pipeline = PDFPipeline()
+    stats = pipeline.import_pdf(
+        pdf_file,
+        plante_nom=plante,
+        chunk_size=chunk_size,
+        generate_embeddings=True
+    )
+    
+    if stats['success']:
+        logger.info(f"✅ Import réussi!")
+        logger.info(f"📦 Chunks: {stats['chunks_created']}")
+        logger.info(f"🎯 Embeddings: {stats['embeddings_generated']}")
+    else:
+        logger.error(f"❌ Import échoué: {stats.get('error', 'Erreur inconnue')}")
+
+
+def import_pdf_directory(directory: str, recursive: bool = True):
+    """Importe tous les PDFs d'un répertoire"""
+    logger.info(f"📁 Import du répertoire: {directory}")
+    
+    dir_path = Path(directory)
+    if not dir_path.exists():
+        logger.error(f"❌ Répertoire non trouvé: {directory}")
+        return
+    
+    pipeline = PDFPipeline()
+    stats = pipeline.import_directory(
+        dir_path,
+        recursive=recursive,
+        generate_embeddings=True
+    )
+    
+    logger.info(f"\n✅ {stats['success']}/{stats['total']} PDFs importés")
+
+
+def list_pdfs():
+    """Liste les PDFs importés"""
+    logger.info("📋 PDFs importés")
+    
+    pipeline = PDFPipeline()
+    pdfs = pipeline.list_imported_pdfs()
+    
+    if not pdfs:
+        logger.info("⚠️ Aucun PDF importé")
+        return
+    
+    logger.info(f"\n📊 {len(pdfs)} PDFs trouvés:\n")
+    
+    for i, pdf in enumerate(pdfs, 1):
+        logger.info(f"{i}. {pdf['nom_fichier']}")
+        logger.info(f"   Pages: {pdf['nombre_pages']}")
+        logger.info(f"   Statut: {pdf['statut_extraction']}")
+        logger.info(f"   Date: {pdf.get('created_at', 'N/A')}")
+        
+        # Compter les chunks
+        pipeline_instance = PDFPipeline()
+        chunks = pipeline_instance.get_pdf_chunks(pdf['id'])
+        logger.info(f"   Chunks: {len(chunks)}")
+        logger.info("")
+        def show_plante(nom_scientifique: str):
+            """Affiche les détails d'une plante"""
+            logger.info(f"🔍 Recherche de la plante: {nom_scientifique}")
+            
+            db = DatabaseManager()
+            plante_complete = db.get_plante_complete(nom_scientifique)
+            
+            if not plante_complete:
+                logger.error(f"❌ Plante non trouvée: {nom_scientifique}")
+                return
     
     plante = plante_complete.plante
     sections = plante_complete.sections
@@ -29,9 +105,15 @@ from utils.logger import setup_logger
 from config.settings import settings
 from pipeline.scraping_pipeline import ScrapingPipeline
 from pipeline.embedding_pipeline import EmbeddingPipeline
+from pipeline.pdf_pipeline import PDFPipeline
 from database.supabase_client import DatabaseManager
 from processing.search_engine import SearchEngine
 from processing.rag_system import RAGSystem
+from pathlib import Path
+from processing.search_engine import SearchEngine
+
+from pipeline.embedding_pipeline import EmbeddingPipeline
+from database.supabase_client import DatabaseManager
 
 
 def test_connection():
@@ -353,6 +435,13 @@ Exemples d'utilisation:
     parser_all.add_argument('--no-skip', action='store_true', 
                            help='Ne pas ignorer les plantes existantes')
     
+    # commande: import-pdf
+    parser_import_pdf = subparsers.add_parser('import-pdf', help='Importer un PDF')
+    parser_import_pdf.add_argument('pdf_path', help='Chemin vers le fichier PDF')
+    parser_import_pdf.add_argument('--plante', type=str, 
+                                   help='Nom scientifique de la plante associée')
+    parser_import_pdf.add_argument('--chunk-size', type=int, default=1000,
+                                   help='Taille des chunks en caractères')
     # Commande: list
     subparsers.add_parser('list', help='Lister les plantes en base')
     
@@ -395,6 +484,11 @@ Exemples d'utilisation:
                                                help='Mode interactif de questions/réponses')
     parser_interactive.add_argument('--no-llm', action='store_true',
                                    help='Désactiver le LLM')
+    parser_interactive.add_argument('--method', choices=['vectorial', 'hybrid', 'fulltext'],
+                                   default='hybrid', help='Méthode de recherche')
+
+    # Commande: interactive
+    subparsers.add_parser('interactive', help='Mode interactif de questions/réponses')
     
     # Options globales
     parser.add_argument('--log-level', default='INFO', 
@@ -451,7 +545,10 @@ Exemples d'utilisation:
     elif args.command == 'interactive':
         use_llm = not args.no_llm
         interactive_mode(use_llm=use_llm)
-    
+
+    elif args.command == 'import-pdf':
+        import_pdf(args.pdf_path, plante=args.plante, chunk_size=args.chunk_size)
+
     else:
         parser.print_help()
 
